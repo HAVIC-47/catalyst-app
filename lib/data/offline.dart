@@ -92,7 +92,7 @@ abstract final class OfflineCopy {
 class OutboxOp {
   const OutboxOp(this.op, this.id, this.row);
 
-  final String op; // addTxn | editTxn | deleteTxn | addMood
+  final String op; // addTxn | editTxn | deleteTxn | addMood | editMood | deleteMood
   final String id;
   final Map<String, dynamic> row;
 
@@ -172,6 +172,26 @@ class Outbox {
     await _save();
   }
 
+  /// A mood's edit: folded into its own unsent add, else queued.
+  Future<void> editMood(String id, Map<String, dynamic> row) async {
+    final i = ops.indexWhere((o) => o.op == 'addMood' && o.id == id);
+    if (i >= 0) {
+      ops[i] = OutboxOp('addMood', id, row);
+    } else {
+      ops.removeWhere((o) => o.op == 'editMood' && o.id == id);
+      ops.add(OutboxOp('editMood', id, row));
+    }
+    await _save();
+  }
+
+  /// A mood's delete: one that was never sent simply disappears.
+  Future<void> deleteMood(String id) async {
+    final unsent = ops.any((o) => o.op == 'addMood' && o.id == id);
+    ops.removeWhere((o) => o.id == id);
+    if (!unsent) ops.add(OutboxOp('deleteMood', id, const {}));
+    await _save();
+  }
+
   /// Send what's waiting, oldest first. Stops at the first connection problem;
   /// a change the server refuses is dropped and reported through [onRefused].
   /// Returns how many were sent.
@@ -217,6 +237,10 @@ class Outbox {
           await db.from('transactions').update(op.row).eq('id', op.id);
         case 'deleteTxn':
           await db.from('transactions').delete().eq('id', op.id);
+        case 'editMood':
+          await db.from('mood_logs').update(op.row).eq('id', op.id);
+        case 'deleteMood':
+          await db.from('mood_logs').delete().eq('id', op.id);
       }
     } on PostgrestException catch (e) {
       // Already there: an earlier try got through before the connection dropped.

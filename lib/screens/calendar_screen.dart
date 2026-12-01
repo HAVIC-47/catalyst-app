@@ -12,6 +12,7 @@ import '../theme/app_theme.dart';
 import '../theme/palette.dart';
 import '../util/format.dart';
 import '../util/i18n.dart';
+import '../util/money.dart';
 import '../widgets/mood_face.dart';
 import '../widgets/ui.dart';
 import 'entry_sheet.dart';
@@ -79,6 +80,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
         e.expense += t.amount;
         e.net -= t.amount;
       }
+    }
+    // Dhar counts with the day: money in as income, money out as expense.
+    for (final d in dharMoves(app.debts, app.debtPayments)) {
+      final e = map.putIfAbsent(d.date, _Cell.new);
+      if (d.amount > 0) {
+        e.income += d.amount;
+      } else {
+        e.expense -= d.amount;
+      }
+      e.net += d.amount;
     }
     for (final m in app.moods) {
       final e = map.putIfAbsent(m.loggedOn, _Cell.new);

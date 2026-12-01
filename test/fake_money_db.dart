@@ -114,6 +114,9 @@ class FakeMoneyDb implements MoneyDb {
   }
 
   @override
+  Future<void> updateDebtPayment(String id, Map<String, dynamic> patch) async => calls.add('updateDebtPayment $id $patch');
+
+  @override
   Future<void> deleteDebtPayment(String id) async => calls.add('deleteDebtPayment $id');
 
   // ---- recurring entries: one entry per rule and date, like the database's unique pair

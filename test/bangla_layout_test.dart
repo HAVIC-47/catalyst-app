@@ -19,6 +19,7 @@ import 'package:catalyst/screens/entry_sheet.dart';
 import 'package:catalyst/screens/goals_screen.dart';
 import 'package:catalyst/screens/journal_screen.dart';
 import 'package:catalyst/screens/ledger_screen.dart';
+import 'package:catalyst/screens/mood_log_screen.dart';
 import 'package:catalyst/screens/price_sheet.dart';
 import 'package:catalyst/screens/recurring_screen.dart';
 import 'package:catalyst/screens/settings_screen.dart';
@@ -188,6 +189,7 @@ void main() {
     'dashboard': () => DashboardScreen(onCustomize: () {}),
     'ledger': () => const LedgerScreen(),
     'journal': () => const JournalScreen(),
+    'mood log': () => const MoodLogScreen(),
     'to-do board': () => const BoardsScreen(kind: BoardKind.todo),
     'budgets': () => const BudgetsScreen(),
     'goals': () => const GoalsScreen(),

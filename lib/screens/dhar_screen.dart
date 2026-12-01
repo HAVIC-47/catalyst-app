@@ -1,7 +1,7 @@
 // Dhar / baki — port of the web's /app/dhar: money you lent (they owe you) or
 // borrowed (you owe them) — friends, family, shop credit. Part payments until it's
-// settled; it moves money in and out of a wallet but never counts as spending or
-// income.
+// settled. It moves money in and out of a wallet; the ledger and calendar count
+// money in with the day's income and money out with its expenses.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';

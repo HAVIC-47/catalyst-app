@@ -1,7 +1,8 @@
 // Ledger — port of the web's /app/transactions: day-grouped transactions with
 // search (note, category, place, wallet, amount, date words) and filters (type,
 // period or custom range, category, wallet, amount range) plus totals for the
-// filtered set.
+// filtered set. Dhar shows among each day's entries: money in counts with the
+// day's income, money out with its expenses; its pen and bin change or delete it.
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +19,7 @@ import '../util/range.dart';
 import '../widgets/ai_insights.dart';
 import '../widgets/dhar_line.dart';
 import '../widgets/ui.dart';
+import 'dhar_edit_sheet.dart';
 import 'entry_sheet.dart';
 import 'price_sheet.dart';
 
@@ -136,26 +138,20 @@ class _LedgerScreenState extends State<LedgerScreen> {
       return true;
     }).toList();
 
-    double tIn = 0, tOut = 0, tSave = 0;
-    for (final t in filtered) {
-      switch (t.kind) {
-        case Kind.income:
-          tIn += t.amount;
-        case Kind.expense:
-          tOut += t.amount;
-        case Kind.saving:
-          tSave += t.amount;
-      }
-    }
     final filtering = _activeFilters > 0 || words.isNotEmpty;
 
     // Dhar next to the day's entries (borrowing +, paying back −; lending −, getting it
-    // back +), when no kind, category or amount filter is on: dhar is none of those.
+    // back +). Money in counts as the day's income and money out as its expenses, so
+    // the Type filter and the amount range apply to it too; a category filter hides it.
     final fallbackWallet = defaultWallet(wallets)?.id;
     final walletName = {for (final w in wallets) w.id: w.name};
-    final dhar = _kind != null || _category.isNotEmpty || min != null || max != null
+    final dhar = _kind == Kind.saving || _category.isNotEmpty
         ? const <DharMove>[]
         : dharMoves(app.debts, app.debtPayments).where((m) {
+            if (_kind == Kind.income && m.amount <= 0) return false;
+            if (_kind == Kind.expense && m.amount >= 0) return false;
+            if (min != null && m.amount.abs() < min) return false;
+            if (max != null && m.amount.abs() > max) return false;
             if (_wallet.isNotEmpty && (m.walletId ?? fallbackWallet) != _wallet) return false;
             if (win != null && !inRange(m.date, win.$1, win.$2)) return false;
             if (words.isNotEmpty) {
@@ -167,6 +163,19 @@ class _LedgerScreenState extends State<LedgerScreen> {
     final dharByDay = <String, List<DharMove>>{};
     for (final m in dhar) {
       (dharByDay[m.date] ??= []).add(m);
+    }
+
+    final dharSum = dharTotals(dhar);
+    double tIn = dharSum.inflow, tOut = dharSum.outflow, tSave = 0;
+    for (final t in filtered) {
+      switch (t.kind) {
+        case Kind.income:
+          tIn += t.amount;
+        case Kind.expense:
+          tOut += t.amount;
+        case Kind.saving:
+          tSave += t.amount;
+      }
     }
     final groups = <String, List<Txn>>{};
     for (final t in filtered) {
@@ -352,7 +361,8 @@ class _LedgerScreenState extends State<LedgerScreen> {
                 children: [
                   Expanded(
                     child: Wrap(spacing: 12, runSpacing: 4, children: [
-                      Text(tr('{n} of {n2}', {'n': filtered.length, 'n2': app.transactions.length}), style: monoStyle(p, 12, color: p.muted(0.55))),
+                      Text(tr('{n} of {n2}', {'n': filtered.length + dhar.length, 'n2': app.transactions.length + app.debts.length + app.debtPayments.length}),
+                          style: monoStyle(p, 12, color: p.muted(0.55))),
                       if (tIn > 0) Text(tr('In {amount}', {'amount': formatCurrency(tIn)}), style: monoStyle(p, 12, color: p.income)),
                       if (tOut > 0) Text(tr('Out {amount}', {'amount': formatCurrency(tOut)}), style: monoStyle(p, 12, color: p.expense)),
                       if (tSave > 0) Text(tr('Saved {amount}', {'amount': formatCurrency(tSave)}), style: monoStyle(p, 12, color: p.saving)),
@@ -366,7 +376,7 @@ class _LedgerScreenState extends State<LedgerScreen> {
                 ],
               ),
             ),
-          if (!app.loading && app.transactions.isEmpty && dhar.isEmpty)
+          if (!app.loading && app.transactions.isEmpty && dhar.isEmpty && !filtering)
             EmptyCard(tr('No transactions yet. Tap + Add or a calendar day.'))
           else if (!app.loading && filtered.isEmpty && dhar.isEmpty)
             EmptyCard(tr('Nothing matches.'), action: TextButton(onPressed: _clearAll, child: Text(tr('Clear search & filters'), style: TextStyle(color: p.accent)))),
@@ -405,7 +415,8 @@ class _DayGroup extends StatelessWidget {
     final p = Palette.of(context);
     final app = context.read<AppState>();
     double sum(Kind k) => items.where((t) => t.kind == k).fold<double>(0, (s, t) => s + t.amount);
-    final dIn = sum(Kind.income), dOut = sum(Kind.expense), dSave = sum(Kind.saving);
+    final dharSum = dharTotals(dhar);
+    final dIn = sum(Kind.income) + dharSum.inflow, dOut = sum(Kind.expense) + dharSum.outflow, dSave = sum(Kind.saving);
     final dNet = dIn - dOut;
     return CardBox(
       margin: const EdgeInsets.only(bottom: 14),
@@ -513,7 +524,14 @@ class _DayGroup extends StatelessWidget {
                 ],
               ),
             ),
-          for (final (i, m) in dhar.indexed) DharLine(move: m, wallet: walletName?.call(m.walletId), divider: items.isNotEmpty || i > 0),
+          for (final (i, m) in dhar.indexed)
+            DharLine(
+              move: m,
+              wallet: walletName?.call(m.walletId),
+              divider: items.isNotEmpty || i > 0,
+              onEdit: () => openDharEditor(context, m),
+              onDelete: () => deleteDharMove(context, m),
+            ),
         ],
       ),
     );

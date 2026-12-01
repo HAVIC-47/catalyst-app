@@ -449,6 +449,10 @@ class AppState extends ChangeNotifier {
           txns.removeWhere((t) => t.id == o.id);
         case 'addMood':
           if (!logs.any((m) => m.id == o.id)) logs.add(MoodLog.fromRow({...o.row, 'id': o.id, 'created_at': _nowIso()}));
+        case 'editMood':
+          logs = [for (final m in logs) m.id == o.id ? MoodLog.fromRow({...o.row, 'id': o.id, 'created_at': m.createdAt}) : m];
+        case 'deleteMood':
+          logs.removeWhere((m) => m.id == o.id);
       }
     }
     transactions = txns..sort(newestFirst);
@@ -841,6 +845,45 @@ class AppState extends ChangeNotifier {
     moods = [s, ...moods]..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
     notifyListeners();
     if (mood <= 2) unawaited(checkMoodSpend());
+  }
+
+  /// New values for a logged mood (the Mood log). Offline, it waits in the outbox.
+  Future<void> editMood(String id, {required int mood, required String note, required List<String> tags, required String loggedOn, required String loggedAt}) async {
+    final row = {'mood': mood, 'note': note, 'tags': tags, 'logged_on': loggedOn, 'logged_at': loggedAt};
+    final was = moods.where((m) => m.id == id).firstOrNull;
+    MoodLog local() => MoodLog.fromRow({...row, 'id': id, 'created_at': was?.createdAt ?? _nowIso()});
+    MoodLog s;
+    if (Outbox.instance.hasUnsent(id)) {
+      await Outbox.instance.editMood(id, row);
+      s = local();
+    } else {
+      try {
+        s = await Repo.updateMood(id, row);
+      } catch (e) {
+        if (!isOffline(e)) rethrow;
+        await Outbox.instance.editMood(id, row);
+        s = local();
+        _savedOffline();
+      }
+    }
+    moods = [for (final m in moods) m.id == id ? s : m]..sort((a, b) => b.loggedAt.compareTo(a.loggedAt));
+    notifyListeners();
+  }
+
+  Future<void> removeMood(String id) async {
+    if (Outbox.instance.hasUnsent(id)) {
+      await Outbox.instance.deleteMood(id);
+    } else {
+      try {
+        await Repo.deleteMood(id);
+      } catch (e) {
+        if (!isOffline(e)) rethrow;
+        await Outbox.instance.deleteMood(id);
+        _savedOffline();
+      }
+    }
+    moods = moods.where((m) => m.id != id).toList();
+    notifyListeners();
   }
 
   List<MoodLog> moodsForDate(String key) =>
@@ -1392,6 +1435,8 @@ class AppState extends ChangeNotifier {
     required String occurredOn,
     required String? dueOn,
   }) async {
+    final was = debts.where((d) => d.id == id).firstOrNull;
+    final paidOffBefore = was != null && debtRemaining(was, debtPayments) <= 0;
     await db.updateDebt(id, {
       'person': person,
       'direction': direction.name,
@@ -1416,6 +1461,16 @@ class AppState extends ChangeNotifier {
             : d
     ];
     notifyListeners();
+    // Owing nothing after the change closes it; owing again reopens one that had
+    // been paid off (a written-off debt stays closed).
+    final now = debts.where((d) => d.id == id).firstOrNull;
+    if (now == null) return;
+    final left = debtRemaining(now, debtPayments);
+    if (!now.closed && left <= 0) {
+      await setDebtClosed(id, true);
+    } else if (now.closed && left > 0 && paidOffBefore) {
+      await setDebtClosed(id, false);
+    }
   }
 
   /// Settled or written off (closed), or reopened.
@@ -1440,6 +1495,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     final debt = debts.where((d) => d.id == debtId).firstOrNull;
     if (debt != null && !debt.closed && debtRemaining(debt, debtPayments) <= 0) await setDebtClosed(debtId, true);
+  }
+
+  /// New amount, date or wallet for a payment; the debt closes or reopens to match.
+  Future<void> editDebtPayment(String id, {required double amount, required String paidOn, required String? walletId}) async {
+    final before = debtPayments;
+    final pay = before.where((p) => p.id == id).firstOrNull;
+    if (pay == null) return;
+    await db.updateDebtPayment(id, {'amount': amount, 'paid_on': paidOn, 'wallet_id': walletId});
+    debtPayments = [
+      for (final p in before)
+        p.id == id
+            ? DebtPayment(id: p.id, debtId: p.debtId, amount: amount, walletId: walletId, paidOn: paidOn, note: p.note, createdAt: p.createdAt)
+            : p,
+    ];
+    notifyListeners();
+    final debt = debts.where((d) => d.id == pay.debtId).firstOrNull;
+    if (debt == null) return;
+    final left = debtRemaining(debt, debtPayments);
+    if (!debt.closed && left <= 0) {
+      await setDebtClosed(debt.id, true);
+    } else if (debt.closed && left > 0 && debtRemaining(debt, before) <= 0) {
+      // It was closed by being paid off (not written off): owing again reopens it.
+      await setDebtClosed(debt.id, false);
+    }
   }
 
   /// Taking a payment back reopens a debt it had closed.

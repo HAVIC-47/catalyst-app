@@ -28,17 +28,21 @@ import '../widgets/ui.dart';
 import '../widgets/wallet_picker.dart';
 import 'entry_sheet.dart';
 
-Future<void> openMemoScanner(BuildContext context) {
+/// [date]: opened from a calendar day — what's read lands on that day.
+/// [source]: start straight on the camera or the gallery.
+Future<void> openMemoScanner(BuildContext context, {String? date, ImageSource? source}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (c) => MemoSheet(
+      date: date,
+      source: source,
       // Open from the caller's context — the sheet's is gone once it closes.
       onManualEntry: () {
         Navigator.pop(c);
-        openEntry(context);
+        openEntry(context, date: date);
       },
     ),
   );
@@ -159,9 +163,11 @@ List<double> _discountShares(List<double> amounts, double discount) {
 enum _Step { pick, reading, review, notes, done, error }
 
 class MemoSheet extends StatefulWidget {
-  const MemoSheet({super.key, required this.onManualEntry});
+  const MemoSheet({super.key, required this.onManualEntry, this.date, this.source});
 
   final VoidCallback onManualEntry;
+  final String? date; // a calendar day's: entries land on it
+  final ImageSource? source; // start on the camera or the gallery
 
   @override
   State<MemoSheet> createState() => _MemoSheetState();
@@ -174,7 +180,7 @@ class _MemoSheetState extends State<MemoSheet> {
   String _error = '';
   _Memo? _memo;
   List<_Line> _lines = [];
-  String _dateKey = toDateKey(DateTime.now());
+  late String _dateKey = widget.date ?? toDateKey(DateTime.now());
   String _time = nowTime();
   String _oddDate = '';
   bool _saving = false;
@@ -189,6 +195,17 @@ class _MemoSheetState extends State<MemoSheet> {
 
   /// The wallet the scanned entries go in (null while the database has no wallets).
   String? _wallet(AppState app) => app.walletsReady ? _walletId ?? startWallet(app.wallets) : null;
+
+  @override
+  void initState() {
+    super.initState();
+    final source = widget.source;
+    if (source != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _pick(source);
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -324,8 +341,9 @@ class _MemoSheetState extends State<MemoSheet> {
         for (final x in m.extras) _Line(x.name, x.amount, mainCat?.id ?? ''),
       ];
       _place.text = m.merchant;
-      _dateKey = recent ? m.date : today;
-      _oddDate = m.date.isNotEmpty && !recent ? m.date : '';
+      // A day picked on the calendar wins over the printed date.
+      _dateKey = widget.date ?? (recent ? m.date : today);
+      _oddDate = widget.date == null && m.date.isNotEmpty && !recent ? m.date : '';
       _time = m.time.isNotEmpty ? m.time : nowTime();
       _step = _Step.review;
     });
@@ -390,7 +408,7 @@ class _MemoSheetState extends State<MemoSheet> {
   }
 
   void _reviewNotes(_Notes n) {
-    final fallback = n.date.isNotEmpty ? n.date : toDateKey(DateTime.now());
+    final fallback = widget.date ?? (n.date.isNotEmpty ? n.date : toDateKey(DateTime.now()));
     for (final e in _entries) {
       e.dispose();
     }

@@ -50,6 +50,7 @@ import 'journal_screen.dart';
 import 'ledger_screen.dart';
 import 'list_scan_sheet.dart';
 import 'memo_sheet.dart';
+import 'mood_log_screen.dart';
 import 'price_sheet.dart';
 import 'recurring_screen.dart';
 import 'settings_screen.dart';
@@ -57,7 +58,7 @@ import 'sms_review_sheet.dart';
 import 'wallets_screen.dart';
 import 'zakat_screen.dart';
 
-enum Section { calendar, dashboard, ledger, journal, todo, shopping, budgets, goals, bills, recurring, wallets, dhar, challenges, zakat, settings }
+enum Section { calendar, dashboard, ledger, journal, moods, todo, shopping, budgets, goals, bills, recurring, wallets, dhar, challenges, zakat, settings }
 
 const _calendarTab = (Section.calendar, 'Calendar', LucideIcons.calendarDays);
 const _dashboardTab = (Section.dashboard, 'Dashboard', LucideIcons.layoutGrid);
@@ -67,6 +68,7 @@ const _tabs = [_calendarTab, _dashboardTab, _ledgerTab];
 /// Sections that aren't in the bottom bar.
 const _moreSections = [
   (Section.journal, 'Journal', LucideIcons.notebookPen),
+  (Section.moods, 'Mood log', LucideIcons.smile),
   (Section.todo, 'To-do', LucideIcons.listTodo),
   (Section.shopping, 'To buy', LucideIcons.shoppingCart),
   (Section.budgets, 'Budgets', LucideIcons.piggyBank),
@@ -273,6 +275,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       ),
       Section.ledger: const LedgerScreen(),
       Section.journal: const JournalScreen(),
+      Section.moods: const MoodLogScreen(),
       Section.todo: const BoardsScreen(kind: BoardKind.todo),
       Section.shopping: const BoardsScreen(kind: BoardKind.shopping),
       Section.budgets: const BudgetsScreen(),
@@ -678,8 +681,7 @@ class _MoreSheet extends StatelessWidget {
               const SizedBox(height: 10),
               _Row(
                 label: tr('Vault Mode'),
-                info: tr('Treat every transaction as part of your savings vault: income is added to savings and '
-                    'expenses are drawn from it, so the savings chart tracks your true net flow.'),
+                info: const _VaultExplainer(),
                 trailing: GestureDetector(
                   onTap: () => app.setVaultMode(!app.vaultMode),
                   child: Semantics(
@@ -736,12 +738,49 @@ class _MoreSheet extends StatelessWidget {
   }
 }
 
+/// Vault Mode in plain words: what Off and On count, with a worked example.
+class _VaultExplainer extends StatelessWidget {
+  const _VaultExplainer();
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    final body = bodyStyle(p, 14, color: p.muted(0.7), height: 1.5);
+    TextSpan bold(String t, Color c) => TextSpan(text: t, style: TextStyle(fontWeight: FontWeight.w600, color: c));
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('It changes how your savings are counted.'), style: body),
+      const SizedBox(height: 12),
+      Text.rich(TextSpan(children: [bold('${tr('Off:')} ', p.ink), TextSpan(text: tr('Savings is only the money you put in on the Saving tab.'))]), style: body),
+      const SizedBox(height: 8),
+      Text.rich(
+        TextSpan(children: [
+          bold('${tr('On:')} ', p.accent),
+          TextSpan(text: tr("Whatever you don't spend counts as savings. Income goes in, expenses come out.")),
+        ]),
+        style: body,
+      ),
+      const SizedBox(height: 12),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(color: p.inkA(0.04), borderRadius: BorderRadius.circular(10)),
+        child: Text(
+          tr('Earn {a}, spend {b} → savings {c}', {'a': formatCurrency(10000), 'b': formatCurrency(7000), 'c': formatCurrency(3000)}),
+          style: monoStyle(p, 12.5, color: p.muted(0.75)),
+        ),
+      ),
+      const SizedBox(height: 12),
+      Text(tr('Only the savings numbers change. Your entries stay the same.'), style: bodyStyle(p, 13, color: p.muted(0.5), height: 1.45)),
+    ]);
+  }
+}
+
 class _Row extends StatelessWidget {
   const _Row({required this.label, required this.trailing, this.info});
 
   final String label;
   final Widget trailing;
-  final String? info;
+  final Widget? info;
 
   @override
   Widget build(BuildContext context) {
@@ -758,8 +797,8 @@ class _Row extends StatelessWidget {
             onPressed: () => showDialog<void>(
               context: context,
               builder: (c) => AlertDialog(
-                title: Text(label, style: displayStyle(p, 22)),
-                content: Text(info!, style: bodyStyle(p, 14, color: p.muted(0.7), height: 1.5)),
+                title: Text(tr('{label}, simply', {'label': label}), style: displayStyle(p, 22)),
+                content: SingleChildScrollView(child: info!),
                 actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tr('Got it'), style: TextStyle(color: p.accent)))],
               ),
             ),

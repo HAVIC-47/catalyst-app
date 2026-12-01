@@ -63,6 +63,7 @@ class MoneyDb {
   Future<DebtPayment> addDebtPayment({required String debtId, required double amount, required String? walletId, required String paidOn}) =>
       Repo.addDebtPayment(debtId: debtId, amount: amount, walletId: walletId, paidOn: paidOn);
 
+  Future<void> updateDebtPayment(String id, Map<String, dynamic> patch) => Repo.updateDebtPayment(id, patch);
   Future<void> deleteDebtPayment(String id) => Repo.deleteDebtPayment(id);
 
   Future<RecurringRule> addRecurring(Map<String, dynamic> row) => Repo.addRecurring(row);

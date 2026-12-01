@@ -3,6 +3,7 @@
 // the editor behind the ledger's pen (TxnEditSheet): every total in the app is
 // computed from AppState.transactions, so they all follow an edit straight away.
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart' show ImageSource;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -15,11 +16,13 @@ import '../util/format.dart';
 import '../util/i18n.dart';
 import '../util/limits.dart';
 import '../util/money.dart';
-import 'dhar_screen.dart' show DebtForm;
-import '../widgets/mood_face.dart';
 import '../widgets/dhar_line.dart';
+import '../widgets/mood_face.dart';
 import '../widgets/ui.dart';
 import '../widgets/wallet_picker.dart';
+import 'dhar_edit_sheet.dart';
+import 'dhar_screen.dart' show DebtForm;
+import 'memo_sheet.dart';
 
 enum EntryTab { money, mood, saving, dhar, day }
 
@@ -33,12 +36,23 @@ String _tabLabel(EntryTab t) => switch (t) {
 
 /// A new entry. [mood] (1-5) starts the mood tab on that face (the mood widget).
 Future<void> openEntry(BuildContext context, {EntryTab tab = EntryTab.money, String? date, int? mood}) {
+  final day = date ?? toDateKey(DateTime.now());
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     barrierColor: Colors.black.withValues(alpha: 0.45),
-    builder: (_) => EntrySheet(initialTab: tab, dateKey: date ?? toDateKey(DateTime.now()), initialMood: mood),
+    builder: (c) => EntrySheet(
+      initialTab: tab,
+      dateKey: day,
+      initialMood: mood,
+      // Scan or upload a memo for this day: the scanner opens from the caller's
+      // context, since this sheet's is gone once it closes.
+      onScan: (source) {
+        Navigator.pop(c);
+        openMemoScanner(context, date: day, source: source);
+      },
+    ),
   );
 }
 
@@ -54,11 +68,12 @@ Future<void> openTxnEditor(BuildContext context, Txn txn) {
 }
 
 class EntrySheet extends StatefulWidget {
-  const EntrySheet({super.key, required this.initialTab, required this.dateKey, this.initialMood});
+  const EntrySheet({super.key, required this.initialTab, required this.dateKey, this.initialMood, this.onScan});
 
   final EntryTab initialTab;
   final String dateKey;
   final int? initialMood;
+  final void Function(ImageSource source)? onScan;
 
   @override
   State<EntrySheet> createState() => _EntrySheetState();
@@ -147,7 +162,7 @@ class _EntrySheetState extends State<EntrySheet> {
                 child: SingleChildScrollView(
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
                   child: switch (_tab) {
-                    EntryTab.money => _MoneyForm(dateKey: widget.dateKey),
+                    EntryTab.money => _MoneyForm(dateKey: widget.dateKey, onScan: widget.onScan),
                     EntryTab.mood => _MoodForm(dateKey: widget.dateKey, initialMood: widget.initialMood),
                     EntryTab.saving => _SavingForm(dateKey: widget.dateKey),
                     EntryTab.dhar => DebtForm(date: widget.dateKey, onDone: () => Navigator.pop(context)),
@@ -249,7 +264,8 @@ class _MoneyFields {
 }
 
 class _MoneyForm extends StatefulWidget {
-  const _MoneyForm({required this.dateKey});
+  const _MoneyForm({required this.dateKey, this.onScan});
+  final void Function(ImageSource source)? onScan;
   final String dateKey;
 
   @override
@@ -362,6 +378,10 @@ class _MoneyFormState extends State<_MoneyForm> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (widget.onScan != null) ...[
+          _MemoShortcut(onScan: widget.onScan!),
+          const SizedBox(height: 22),
+        ],
         Container(
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
@@ -380,28 +400,19 @@ class _MoneyFormState extends State<_MoneyForm> {
         const SizedBox(height: 22),
         FieldBlock(
           label: tr('Category'),
-          child: list.isEmpty
-              ? Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: p.line),
-                  ),
-                  child: Text(tr('No {name} categories yet. Add them in Settings.', {'name': tr(_kind.name)}),
-                      textAlign: TextAlign.center, style: bodyStyle(p, 12, color: p.muted(0.45))),
-                )
-              : GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 1.3,
-                  children: [
-                    for (final c in list)
-                      _CategoryTile(cat: c, active: selected?.id == c.id, onTap: () => setState(() => f.categoryId = c.id)),
-                  ],
-                ),
+          child: GridView.count(
+            crossAxisCount: 3,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.3,
+            children: [
+              for (final c in list)
+                _CategoryTile(cat: c, active: selected?.id == c.id, onTap: () => setState(() => f.categoryId = c.id)),
+              AddCategoryTile(kind: _kind, onAdded: (c) => setState(() => f.categoryId = c.id)),
+            ],
+          ),
         ),
         if (app.walletsReady && app.wallets.isNotEmpty) ...[
           const SizedBox(height: 22),
@@ -479,6 +490,201 @@ class _CategoryTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A calendar day's shortcut into the memo scanner: what it reads lands on this day.
+class _MemoShortcut extends StatelessWidget {
+  const _MemoShortcut({required this.onScan});
+
+  final void Function(ImageSource source) onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    Widget button(IconData icon, String label, ImageSource source) => Expanded(
+          child: HairlineButton(
+            height: 46,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            onPressed: () => onScan(source),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Icon(icon, size: 16, color: p.accent),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: bodyStyle(p, 13.5, weight: FontWeight.w500, color: p.muted(0.8))),
+              ),
+            ]),
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Label(tr('From a memo or receipt')),
+      const SizedBox(height: 9),
+      Row(children: [
+        button(LucideIcons.camera, tr('Scan memo'), ImageSource.camera),
+        const SizedBox(width: 8),
+        button(LucideIcons.imageUp, tr('Upload photo'), ImageSource.gallery),
+      ]),
+    ]);
+  }
+}
+
+// Colors a category made from the entry sheet can take (the first Settings swatches).
+const _newCategoryColors = ['#C06A33', '#2E8159', '#3D80BC', '#7A4E86', '#B59A3C', '#CB453B'];
+
+/// The last tile of a category grid: make a new category without leaving the entry.
+class AddCategoryTile extends StatelessWidget {
+  const AddCategoryTile({super.key, required this.kind, required this.onAdded});
+
+  final Kind kind;
+  final ValueChanged<Category> onAdded;
+
+  Future<void> _add(BuildContext context) async {
+    final app = context.read<AppState>();
+    final made = await showDialog<Category>(context: context, builder: (_) => _NewCategoryDialog(kind: kind, app: app));
+    if (made != null) onAdded(made);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return Semantics(
+      button: true,
+      label: tr('Add category'),
+      child: Material(
+        color: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: p.accentA(0.35)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => _add(context),
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(color: p.accentA(0.1), borderRadius: BorderRadius.circular(9)),
+                  child: Icon(LucideIcons.plus, size: 16, color: p.accent),
+                ),
+                const SizedBox(height: 7),
+                Text(tr('Add category'), maxLines: 1, overflow: TextOverflow.ellipsis, style: bodyStyle(p, 12, color: p.accent)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NewCategoryDialog extends StatefulWidget {
+  const _NewCategoryDialog({required this.kind, required this.app});
+
+  final Kind kind;
+  final AppState app;
+
+  @override
+  State<_NewCategoryDialog> createState() => _NewCategoryDialogState();
+}
+
+class _NewCategoryDialogState extends State<_NewCategoryDialog> {
+  final _name = TextEditingController();
+  late String _color = _newCategoryColors[widget.app.categories.where((c) => c.kind == widget.kind).length % _newCategoryColors.length];
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _name.addListener(() => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final n = _name.text.trim();
+    if (n.isEmpty || _busy) return;
+    final mine = widget.app.categories.where((c) => c.kind == widget.kind).toList();
+    // Already have it: just pick it.
+    final existing = mine.where((c) => c.name.toLowerCase() == n.toLowerCase() || tr(c.name).toLowerCase() == n.toLowerCase()).firstOrNull;
+    if (existing != null) {
+      Navigator.pop(context, existing);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // Last in its list, where the tile was.
+      final sort = mine.isEmpty ? 0 : mine.map((c) => c.sort).reduce((a, b) => a > b ? a : b) + 1;
+      final c = await widget.app.createCategory(name: n, kind: widget.kind, color: _color, sort: sort);
+      if (mounted) Navigator.pop(context, c);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = _friendly(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Palette.of(context);
+    return AlertDialog(
+      title: Text(tr('New {kind} category', {'kind': tr(widget.kind.name)}), style: displayStyle(p, 22)),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          CategoryBadge(name: _name.text.trim().isEmpty ? '—' : _name.text.trim(), color: hexColor(_color), size: 36),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: _name,
+              autofocus: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _save(),
+              inputFormatters: maxChars(Limits.name),
+              decoration: InputDecoration(hintText: tr('Name')),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Wrap(spacing: 10, runSpacing: 10, children: [
+          for (final c in _newCategoryColors)
+            Semantics(
+              button: true,
+              selected: _color == c,
+              label: tr('Pick color {s}', {'s': c}),
+              child: GestureDetector(
+                onTap: () => setState(() => _color = c),
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: hexColor(c), shape: BoxShape.circle),
+                  child: _color == c ? const Icon(LucideIcons.check, size: 16, color: Colors.white) : null,
+                ),
+              ),
+            ),
+        ]),
+        if (_error != null) ...[const SizedBox(height: 12), _ErrorText(_error!)],
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('Cancel'), style: TextStyle(color: p.muted(0.6)))),
+        TextButton(
+          onPressed: _name.text.trim().isEmpty || _busy ? null : _save,
+          child: Text(tr('Add'), style: TextStyle(color: _name.text.trim().isEmpty || _busy ? p.muted(0.3) : p.accent, fontWeight: FontWeight.w600)),
+        ),
+      ],
     );
   }
 }
@@ -1056,25 +1262,24 @@ class _TxnEditSheetState extends State<TxnEditSheet> {
                       else
                         FieldBlock(
                           label: tr('Category'),
-                          child: list.isEmpty && !kept
-                              ? Text(tr('No {name} categories yet — add them in Settings.', {'name': tr(_kind.name)}), style: bodyStyle(p, 12, color: p.muted(0.45)))
-                              : GridView.count(
-                                  crossAxisCount: 3,
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  mainAxisSpacing: 8,
-                                  crossAxisSpacing: 8,
-                                  childAspectRatio: 1.3,
-                                  children: [
-                                    if (kept)
-                                      _CategoryTile(
-                                        cat: Category(id: '', name: t.categoryName, kind: _kind, color: '#7A746A', sort: -1),
-                                        active: picked == null,
-                                        onTap: () => setState(() => _pick = null),
-                                      ),
-                                    for (final c in list) _CategoryTile(cat: c, active: activeId == c.id, onTap: () => setState(() => _pick = c.id)),
-                                  ],
+                          child: GridView.count(
+                            crossAxisCount: 3,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 1.3,
+                            children: [
+                              if (kept)
+                                _CategoryTile(
+                                  cat: Category(id: '', name: t.categoryName, kind: _kind, color: '#7A746A', sort: -1),
+                                  active: picked == null,
+                                  onTap: () => setState(() => _pick = null),
                                 ),
+                              for (final c in list) _CategoryTile(cat: c, active: activeId == c.id, onTap: () => setState(() => _pick = c.id)),
+                              AddCategoryTile(kind: _kind, onAdded: (c) => setState(() => _pick = c.id)),
+                            ],
+                          ),
                         ),
                       const SizedBox(height: 22),
                       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1187,7 +1392,8 @@ class _DayList extends StatelessWidget {
       );
     }
     double sum(Kind k) => items.where((t) => t.kind == k).fold<double>(0, (s, t) => s + t.amount);
-    final dIn = sum(Kind.income), dOut = sum(Kind.expense);
+    final dhar = dharTotals(moves);
+    final dIn = sum(Kind.income) + dhar.inflow, dOut = sum(Kind.expense) + dhar.outflow;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 12, children: [
         Text(tr('In {amount}', {'amount': formatCurrency(dIn)}), style: monoStyle(p, 12, color: p.income)),
@@ -1201,7 +1407,7 @@ class _DayList extends StatelessWidget {
           for (final (i, t) in items.indexed)
             Container(
               decoration: BoxDecoration(border: i == 0 ? null : Border(top: BorderSide(color: p.line))),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 10, 4, 10),
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1220,14 +1426,36 @@ class _DayList extends StatelessWidget {
                 ),
                 Text(formatCurrency(t.kind == Kind.income ? t.amount : -t.amount, sign: true),
                     style: monoStyle(p, 14, color: t.kind == Kind.income ? p.income : p.muted(0.8))),
+                const SizedBox(width: 2),
+                IconButton(
+                  tooltip: tr('Edit'),
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => openTxnEditor(context, t),
+                  icon: Icon(LucideIcons.pencil, size: 16, color: p.muted(0.45)),
+                ),
+                TrashButton(onPressed: () async {
+                  if (!await confirm(context, tr('Delete this transaction?'))) return;
+                  try {
+                    await app.removeMoney(t.id);
+                  } catch (e) {
+                    if (context.mounted) showError(context, e);
+                  }
+                }),
               ]),
             ),
-          for (final (i, m) in moves.indexed) DharLine(move: m, wallet: walletName(m.walletId), divider: items.isNotEmpty || i > 0),
+          for (final (i, m) in moves.indexed)
+            DharLine(
+              move: m,
+              wallet: walletName(m.walletId),
+              divider: items.isNotEmpty || i > 0,
+              onEdit: () => openDharEditor(context, m),
+              onDelete: () => deleteDharMove(context, m),
+            ),
         ]),
       ),
       if (moves.isNotEmpty) ...[
         const SizedBox(height: 8),
-        Text(tr("Dhar moves money in and out of a wallet; it isn't income or spending."), style: bodyStyle(p, 11.5, color: p.muted(0.4))),
+        Text(tr("Dhar money in is counted with the day's income, money out with its expenses."), style: bodyStyle(p, 11.5, color: p.muted(0.4))),
       ],
     ]);
   }

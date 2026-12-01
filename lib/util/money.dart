@@ -154,7 +154,8 @@ Category? ruleCategory(RecurringRule rule, List<Category> categories) {
 /// How a dhar movement came about.
 enum DharMoveKind { borrowed, lent, repaid, paidBack }
 
-/// One movement of money from dhar: the loan itself or a payment on it.
+/// One movement of money from dhar: the loan itself or a payment on it. Money in
+/// counts with the day's income, money out with its expenses.
 class DharMove {
   const DharMove({required this.id, required this.debtId, required this.date, required this.person, required this.walletId, required this.amount, required this.kind});
 
@@ -174,10 +175,27 @@ class DharMove {
         DharMoveKind.repaid => tr('Paid back {person}', {'person': person}),
         DharMoveKind.paidBack => tr('{person} paid back', {'person': person}),
       };
+
+  /// The payment's id when this is a payment on a loan; null for the loan itself.
+  String? get paymentId => id.startsWith('pay:') ? id.substring(4) : null;
+}
+
+/// Money a set of dhar lines put in and took out.
+({double inflow, double outflow}) dharTotals(Iterable<DharMove> moves) {
+  double i = 0, o = 0;
+  for (final m in moves) {
+    if (m.amount > 0) {
+      i += m.amount;
+    } else {
+      o -= m.amount;
+    }
+  }
+  return (inflow: i, outflow: o);
 }
 
 /// Dhar as ledger lines: borrowing adds to the wallet, paying it back takes it
-/// off; lending takes it off, getting it back adds it. Not income or spending.
+/// off; lending takes it off, getting it back adds it. The ledger and calendar
+/// count money in with the day's income and money out with its expenses.
 List<DharMove> dharMoves(List<Debt> debts, List<DebtPayment> payments) {
   final byId = {for (final d in debts) d.id: d};
   return [

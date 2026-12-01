@@ -9,6 +9,7 @@ import 'package:catalyst/util/currency.dart';
 import 'package:catalyst/util/format.dart';
 import 'package:catalyst/util/money.dart';
 import 'package:catalyst/widgets/ai_insights.dart';
+import 'package:catalyst/widgets/dhar_line.dart';
 import 'package:catalyst/widgets/ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -106,7 +107,7 @@ void main() {
     expect(find.widgetWithText(PrimaryButton, 'Save'), findsNothing); // the form closed
   });
 
-  testWidgets('the ledger lists dhar with its sign, and leaves it out under an Expense filter', (tester) async {
+  testWidgets("the ledger lists dhar with its sign and counts it in the day's in and out", (tester) async {
     await _tall(tester);
     final app = _app(FakeMoneyDb());
     await tester.pumpWidget(host(app, const LedgerScreen()));
@@ -119,9 +120,11 @@ void main() {
     expect(find.text('−৳200'), findsOneWidget);
     expect(find.text('Rahim paid back'), findsOneWidget);
     expect(find.text('+৳100'), findsOneWidget);
-    // Not income or spending: the day's totals are the entries' alone.
-    expect(find.text('Out ৳120'), findsOneWidget);
-    expect(find.textContaining('In ৳'), findsNothing);
+    // Money in counts with the day's income, money out with its expenses (2.0).
+    expect(find.text('In ৳500'), findsOneWidget); // borrowed
+    expect(find.text('Out ৳420'), findsOneWidget); // lunch 120 + lent 300
+    expect(find.text('In ৳100'), findsOneWidget); // got some back
+    expect(find.text('Out ৳200'), findsOneWidget); // paid some back
 
     // Only dhar, no entries: the dhar shows, not "No transactions yet".
     app.transactions = [];
@@ -129,6 +132,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Borrowed from Karim'), findsOneWidget);
     expect(find.textContaining('No transactions yet'), findsNothing);
+  });
+
+  testWidgets('a payment is changed from its pen in the ledger, and a loan deleted from its bin', (tester) async {
+    await _tall(tester);
+    final db = FakeMoneyDb();
+    final app = _app(db);
+    await tester.pumpWidget(host(app, const LedgerScreen()));
+    await tester.pumpAndSettle();
+
+    Finder lineOf(String label) => find.ancestor(of: find.text(label), matching: find.byType(DharLine));
+    await tester.tap(find.descendant(of: lineOf('Rahim paid back'), matching: find.byTooltip('Edit')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byWidgetPredicate((w) => w is TextField && w.controller?.text == '100'), '50');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Save'));
+    await tester.pumpAndSettle();
+    expect(db.calls.where((c) => c.startsWith('updateDebtPayment pl')), hasLength(1));
+    expect(app.debtPayments.firstWhere((x) => x.id == 'pl').amount, 50);
+    expect(find.text('+৳50'), findsOneWidget);
+
+    await tester.tap(find.descendant(of: lineOf('Lent to Rahim'), matching: find.byTooltip('Delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete').last);
+    await tester.pumpAndSettle();
+    expect(db.calls, contains('deleteDebt l'));
+    expect(find.text('Lent to Rahim'), findsNothing);
+    expect(find.text('Rahim paid back'), findsNothing); // its payment went with it
   });
 
   testWidgets("a day's Transactions tab shows that day's entries and dhar; its Dhar tab adds one on that day", (tester) async {

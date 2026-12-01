@@ -32,6 +32,17 @@ class Release {
 
 /// What each release brought, newest first — add one for every version shipped.
 List<Release> releases() => [
+      Release('1.9.0', [
+        Feature(LucideIcons.smile, tr('Mood log'), tr("Every mood you've logged, day by day. Change one or delete it, from More → Mood log.")),
+        Feature(LucideIcons.camera, tr('Scan from a calendar day'), tr('Tap a day, then Scan memo or Upload photo: what it reads lands on that day.')),
+        Feature(LucideIcons.plus, tr('Add a category as you go'), tr('The last tile under Category makes a new one without leaving the entry.')),
+        Feature(
+          LucideIcons.handCoins,
+          tr('Dhar counts in your day'),
+          tr("Money in from dhar counts with the day's income, money out with its expenses. Change or delete any dhar right from Transactions."),
+        ),
+        Feature(LucideIcons.vault, tr('Vault Mode, explained'), tr('Tap the info dot beside Vault Mode for a plain explanation with an example.')),
+      ]),
       Release('1.8.0', [
         Feature(LucideIcons.pencil, tr('Edit dhar'), tr('Change who, how much, the date, the wallet or the note on any dhar, with the pen on it.')),
         Feature(
@@ -214,7 +225,7 @@ List<FeatureGroup> appFeatures() {
         tr('Recurring income and expenses'),
         tr('Salary on the 1st, rent, subscriptions: set the day (once or twice a month, weekly…) and the time, and each one is added by itself — with a notification.'),
       ),
-      Feature(LucideIcons.vault, tr('Vault Mode'), tr('Count every income and expense against your savings pool.')),
+      Feature(LucideIcons.vault, tr('Vault Mode'), tr("Whatever you don't spend counts as savings: income goes in, expenses come out.")),
       Feature(LucideIcons.chartLine, tr('Net worth'), tr("Wallets plus what you're owed, minus what you owe — month by month on the dashboard.")),
       Feature(
         LucideIcons.handHeart,

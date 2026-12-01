@@ -117,6 +117,12 @@ class Repo {
     return MoodLog.fromRow(row);
   }
 
+  /// New values for a logged mood (the Mood log's edit).
+  static Future<MoodLog> updateMood(String id, Map<String, dynamic> row) async =>
+      MoodLog.fromRow(await _db.from('mood_logs').update(row).eq('id', id).select().single());
+
+  static Future<void> deleteMood(String id) => _db.from('mood_logs').delete().eq('id', id);
+
   // ---- budgets
   static Future<List<Budget>> listBudgets() async =>
       (await _db.from('budgets').select()).map(_keep('budgets', Budget.fromRow)).toList();
@@ -397,6 +403,9 @@ class Repo {
           .single());
 
   static Future<void> deleteDebtPayment(String id) => _db.from('debt_payments').delete().eq('id', id);
+
+  /// New amount, date or wallet for a payment (edited from the ledger).
+  static Future<void> updateDebtPayment(String id, Map<String, dynamic> patch) => _db.from('debt_payments').update(patch).eq('id', id);
 
   // ---- recurring income and expenses, challenges (need the 1.5 database update)
   static Future<List<RecurringRule>> listRecurring() async =>

@@ -129,6 +129,25 @@ void main() {
     expect(use.ratio, closeTo(0.8, 1e-9));
   });
 
+  test('dhar as ledger lines: money in counts as income, money out as expense', () {
+    final lent = _debt('l', DebtDirection.lent, 500, wallet: 'cash');
+    final borrowed = _debt('b', DebtDirection.borrowed, 800);
+    const pays = [
+      DebtPayment(id: 'p1', debtId: 'l', amount: 200, walletId: 'bkash', paidOn: '2026-10-05', note: '', createdAt: ''),
+      DebtPayment(id: 'p2', debtId: 'b', amount: 300, walletId: null, paidOn: '2026-10-06', note: '', createdAt: ''),
+      DebtPayment(id: 'p3', debtId: 'gone', amount: 99, walletId: null, paidOn: '2026-10-07', note: '', createdAt: ''),
+    ];
+    final moves = dharMoves([lent, borrowed], pays);
+    expect(moves.map((m) => (m.id, m.amount)), [('debt:l', -500.0), ('debt:b', 800.0), ('pay:p1', 200.0), ('pay:p2', -300.0)]);
+    expect(moves[2].walletId, 'bkash');
+    expect(moves[3].walletId, isNull); // the debt's own wallet (none here)
+    expect(moves[2].paymentId, 'p1');
+    expect(moves[0].paymentId, isNull);
+    final t = dharTotals(moves);
+    expect(t.inflow, 1000);
+    expect(t.outflow, 800);
+  });
+
   group('AppState', () {
     late FakeApp app;
     late FakeMoneyDb db;
@@ -199,6 +218,39 @@ void main() {
 
       await app.removeDebtPayment(app.debtPayments.last.id);
       expect(app.debts.single.closed, isFalse);
+    });
+
+    test('editing a payment closes a debt it pays off, and reopens it when it no longer does', () async {
+      final d = await app.createDebt(person: 'Rahim', direction: DebtDirection.lent, amount: 500, note: '', walletId: 'cash', occurredOn: '2026-10-01', dueOn: null);
+      await app.recordDebtPayment(debtId: d.id, amount: 200, walletId: 'cash', paidOn: '2026-10-05');
+      final p = app.debtPayments.single;
+
+      await app.editDebtPayment(p.id, amount: 500, paidOn: '2026-10-06', walletId: 'bkash');
+      expect(app.debtPayments.single.amount, 500);
+      expect(app.debtPayments.single.paidOn, '2026-10-06');
+      expect(app.debtPayments.single.walletId, 'bkash');
+      expect(app.debts.single.closed, isTrue);
+
+      await app.editDebtPayment(p.id, amount: 100, paidOn: '2026-10-06', walletId: 'bkash');
+      expect(app.debts.single.closed, isFalse);
+    });
+
+    test('a written-off debt stays closed when a payment on it is edited', () async {
+      final d = await app.createDebt(person: 'Rahim', direction: DebtDirection.lent, amount: 500, note: '', walletId: 'cash', occurredOn: '2026-10-01', dueOn: null);
+      await app.recordDebtPayment(debtId: d.id, amount: 200, walletId: 'cash', paidOn: '2026-10-05');
+      await app.setDebtClosed(d.id, true); // written off with 300 still owed
+      await app.editDebtPayment(app.debtPayments.single.id, amount: 150, paidOn: '2026-10-05', walletId: 'cash');
+      expect(app.debts.single.closed, isTrue);
+    });
+
+    test('editing a debt saves its fields; lowering it to what was paid closes it', () async {
+      final d = await app.createDebt(person: 'Rahim', direction: DebtDirection.lent, amount: 500, note: '', walletId: 'cash', occurredOn: '2026-10-01', dueOn: null);
+      await app.recordDebtPayment(debtId: d.id, amount: 200, walletId: 'cash', paidOn: '2026-10-05');
+      await app.editDebt(d.id,
+          person: 'Karim', direction: DebtDirection.borrowed, amount: 200, note: 'tea', walletId: 'bkash', occurredOn: '2026-10-02', dueOn: '2026-11-01');
+      final x = app.debts.single;
+      expect((x.person, x.direction, x.amount, x.note, x.walletId, x.occurredOn, x.dueOn), ('Karim', DebtDirection.borrowed, 200.0, 'tea', 'bkash', '2026-10-02', '2026-11-01'));
+      expect(x.closed, isTrue);
     });
 
     test('budget alerts at 80% and 100%, each once a month', () async {
