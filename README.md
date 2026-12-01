@@ -4,11 +4,11 @@
 
 **Money meets _mood_.** Track every taka against how the day actually felt.
 
-[![Download APK](https://img.shields.io/badge/Download-Catalyst%201.8.0-D4381C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.8.0/catalyst_1.8.0.apk)
+[![Download APK](https://img.shields.io/badge/Download-Catalyst%201.9.0-D4381C?style=for-the-badge&logo=android&logoColor=white)](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.9.0/catalyst_1.9.0.apk)
 &nbsp;
 [![Latest release](https://img.shields.io/github/v/release/HAVIC-47/catalyst-app?style=for-the-badge&color=11101F&label=version)](https://github.com/HAVIC-47/catalyst-app/releases/latest)
 
-**Direct download (1.8.0):** https://github.com/HAVIC-47/catalyst-app/releases/download/v1.8.0/catalyst_1.8.0.apk · every version: [releases](https://github.com/HAVIC-47/catalyst-app/releases)
+**Direct download (1.9.0):** https://github.com/HAVIC-47/catalyst-app/releases/download/v1.9.0/catalyst_1.9.0.apk · every version: [releases](https://github.com/HAVIC-47/catalyst-app/releases)
 
 Android 7.0+ · Flutter · same account and data as the [Catalyst web app](https://catalyst-hishab.vercel.app)
 
@@ -47,20 +47,26 @@ Android 7.0+ · Flutter · same account and data as the [Catalyst web app](https
 
 ## Install
 
-1. On your phone, open the **[direct download link](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.8.0/catalyst_1.8.0.apk)**
+1. On your phone, open the **[direct download link](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.9.0/catalyst_1.9.0.apk)**
    (or download it on a computer and send it over USB, Drive, Telegram…).
-2. Open the downloaded `catalyst_1.8.0.apk` (the file is named after its version). Android asks once to allow
+2. Open the downloaded `catalyst_1.9.0.apk` (the file is named after its version). Android asks once to allow
    installs from your browser or file manager — allow it, then tap **Install**.
 3. Log in with your Catalyst account, or create one.
 
 The download is a universal APK (~58 MB) that runs on any Android phone. A smaller build for
-modern 64-bit phones, [`catalyst_1.8.0_arm64.apk`](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.8.0/catalyst_1.8.0_arm64.apk) (~22 MB), is attached to every
+modern 64-bit phones, [`catalyst_1.9.0_arm64.apk`](https://github.com/HAVIC-47/catalyst-app/releases/download/v1.9.0/catalyst_1.9.0_arm64.apk) (~22 MB), is attached to every
 [release](https://github.com/HAVIC-47/catalyst-app/releases).
 
 **Updating:** install the newer APK over the old one — your data lives in the cloud, nothing is lost.
 From 1.4.0 the app tells you when a new version is out: tap **Update** and the new APK downloads.
 
-**New in 1.8.0:** **edit any dhar** — the pen on it changes who, how much, the date, the wallet or the note. **Dhar shows in your transactions:** borrowing is money in and paying it back money out; lending is money out and
+**New in 1.9.0:** a **Mood log** (More → Mood log) lists every mood you've logged, day by day — change one or
+delete it. **Tap a calendar day** and the Money tab has **Scan memo** and **Upload photo**: what it reads lands on that
+day. The last tile under **Category** adds a new category without leaving the entry. **Dhar counts in your day:**
+money in is the day's income, money out its expenses — and any dhar can be changed or deleted right from
+Transactions. **Vault Mode** is explained in plain words, with an example.
+
+**1.8.0:** **edit any dhar** — the pen on it changes who, how much, the date, the wallet or the note. **Dhar shows in your transactions:** borrowing is money in and paying it back money out; lending is money out and
 getting it back money in (it moves your wallet, never your income or spending). And **a calendar day** now has five
 tabs: Money, Mood, Saving, **Dhar** (add one on that day) and **Transactions** (everything on that day).
 
