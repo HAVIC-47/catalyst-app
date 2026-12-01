@@ -23,13 +23,14 @@ import 'dhar_edit_sheet.dart';
 import 'entry_sheet.dart';
 import 'price_sheet.dart';
 
-enum _Period { all, day, week, month, year, custom }
+enum _Period { all, day, week, month, last30, year, custom } // day..year line up with Range
 
 const _periodLabels = {
   _Period.all: 'All time',
   _Period.day: 'Today',
   _Period.week: 'This week',
   _Period.month: 'This month',
+  _Period.last30: 'Last 30 days',
   _Period.year: 'This year',
   _Period.custom: 'Custom',
 }; // shown through tr()

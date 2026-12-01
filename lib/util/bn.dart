@@ -1271,4 +1271,7 @@ const bn = <String, String>{
   "Money in from dhar counts with the day's income, money out with its expenses. Change or delete any dhar right from Transactions.": 'ধারে যে টাকা আসে তা দিনের আয়ে, আর যা যায় তা খরচে গোনা হয়। লেনদেন থেকেই যেকোনো ধার বদলান বা মুছুন।',
   'Vault Mode, explained': 'ভল্ট মোড, সহজ ভাষায়',
   'Tap the info dot beside Vault Mode for a plain explanation with an example.': 'সহজ ব্যাখ্যা আর উদাহরণ দেখতে ভল্ট মোডের পাশের তথ্য-চিহ্নে চাপুন।',
+  'Last 30 days': 'গত ৩০ দিন',
+  'the last 30 days': 'গত ৩০ দিন',
+  'A new period next to Week, Month and Year: on the dashboard, in the Transactions filter and in every AI summary.': 'সপ্তাহ, মাস আর বছরের পাশে নতুন সময়সীমা: ড্যাশবোর্ডে, লেনদেনের ফিল্টারে আর প্রতিটি এআই সারাংশে।',
 };

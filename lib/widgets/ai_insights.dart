@@ -20,7 +20,7 @@ import '../util/range.dart';
 import 'charts.dart';
 import 'ui.dart';
 
-const _periods = [Range.week, Range.month, Range.year];
+const _periods = [Range.week, Range.month, Range.last30, Range.year];
 
 const _pitch = {
   InsightTopic.ledger: 'A quick read on where your money came from and went — and what to change.',
@@ -229,7 +229,7 @@ class _AiInsightsCardState extends State<AiInsightsCard> {
     final data = _key == key ? _data : null;
     final loadError = _key == key ? _loadError : null;
     final generating = _generating == key;
-    final periodName = _offset == 0 ? tr('this ${_period.name}') : _win.label;
+    final periodName = _offset == 0 ? (_period == Range.last30 ? tr('the last 30 days') : tr('this ${_period.name}')) : _win.label;
     final title = widget.topics.length > 1
         ? tr('AI insights')
         : _topic == InsightTopic.recap

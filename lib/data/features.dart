@@ -32,6 +32,13 @@ class Release {
 
 /// What each release brought, newest first — add one for every version shipped.
 List<Release> releases() => [
+      Release('1.9.1', [
+        Feature(
+          LucideIcons.calendarRange,
+          tr('Last 30 days'),
+          tr('A new period next to Week, Month and Year: on the dashboard, in the Transactions filter and in every AI summary.'),
+        ),
+      ]),
       Release('1.9.0', [
         Feature(LucideIcons.smile, tr('Mood log'), tr("Every mood you've logged, day by day. Change one or delete it, from More → Mood log.")),
         Feature(LucideIcons.camera, tr('Scan from a calendar day'), tr('Tap a day, then Scan memo or Upload photo: what it reads lands on that day.')),

@@ -96,7 +96,7 @@ Future<InsightResult> requestInsight({
           headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ${session.accessToken}'},
           body: jsonEncode({
             'topic': topic.name,
-            'period': period.name,
+            'period': period.apiName,
             'start': start,
             'today': toDateKey(DateTime.now()),
             'mode': generate ? 'generate' : 'cached',

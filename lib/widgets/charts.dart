@@ -17,8 +17,8 @@ import 'ui.dart';
 
 const _fallback = Color(0xFF7A746A);
 
-/// Day / Week / Month / Year + prev / Now / next — the dashboard's single period
-/// selector. [ranges] narrows the choice (the AI summaries offer Week / Month / Year).
+/// Day / Week / Month / Last 30 days / Year + prev / Now / next — the dashboard's
+/// single period selector. [ranges] narrows the choice (the recap offers Month / Year).
 class RangeControls extends StatelessWidget {
   const RangeControls({super.key, required this.range, required this.offset, required this.onRange, required this.onOffset, this.ranges = Range.values});
 
@@ -37,15 +37,19 @@ class RangeControls extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        SegTabs<Range>(
-          options: ranges,
-          value: range,
-          compact: true,
-          label: rangeName,
-          onChanged: (r) {
-            onRange(r);
-            onOffset(0);
-          },
+        // Scrolls sideways when the tabs are wider than a small phone.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SegTabs<Range>(
+            options: ranges,
+            value: range,
+            compact: true,
+            label: rangeName,
+            onChanged: (r) {
+              onRange(r);
+              onOffset(0);
+            },
+          ),
         ),
         Row(
           mainAxisSize: MainAxisSize.min,
@@ -514,6 +518,10 @@ double? _avg(List<int> xs) =>
     start = startOfWeek(a);
     end = endOfWeek(a);
     label = '${fmt(start, 'MMM d')} – ${fmt(end, 'MMM d')}';
+  } else if (range == Range.last30) {
+    end = DateTime(now.year, now.month, now.day + offset * 30);
+    start = DateTime(end.year, end.month, end.day - 29);
+    label = '${fmt(start, 'MMM d')} – ${fmt(end, 'MMM d, yyyy')}';
   } else {
     final a = DateTime(now.year, now.month + offset, 1);
     start = startOfMonth(a);
